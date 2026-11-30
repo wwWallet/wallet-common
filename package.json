@@ -1,6 +1,6 @@
 {
 	"name": "wallet-common",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"main": "dist/index.js",
 	"license": "BSD-2-Clause",
 	"repository": {
@@ -33,7 +33,7 @@
 		"asn1js": "^3.0.5",
 		"axios": "^1.18.0",
 		"buffer": "^6.0.3",
-		"dcql": "^3.0.1",
+		"dcql": "^4.0.1",
 		"jose": "^5.9.6",
 		"pkijs": "^3.2.4",
 		"reflect-metadata": "^0.2.2",
@@ -50,6 +50,7 @@
 		"prettier": "^3.8.0",
 		"typescript": "~5.9.3",
 		"typescript-eslint": "^8.53.0",
-		"vitest": "^4.1.11"
+		"vite": "^8.3.7",
+		"vitest": "^5.1.0"
 	}
 }
