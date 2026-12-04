@@ -77,6 +77,8 @@ const commonSchema = z.object({
 	proof_types_supported: proofTypesSupportedSchema.optional(),
 });
 
+export const CredentialMetadataSchema = commonSchema.shape.credential_metadata.unwrap();
+
 const sdJwtSchema = commonSchema.extend({
 	format: z
 		.literal(VerifiableCredentialFormat.VC_SDJWT)
