@@ -1,5 +1,6 @@
 import z from 'zod';
 import { CredentialConfigurationSupportedSchema } from './CredentialConfigurationSupportedSchema';
+import { OpenidDisplayArray } from './OpenidDisplayArray';
 
 export const OpenidCredentialIssuerMetadataSchema = z.object({
 	credential_issuer: z.string(),
@@ -24,20 +25,18 @@ export const OpenidCredentialIssuerMetadataSchema = z.object({
 		})
 		.optional(),
 	authorization_servers: z.array(z.string()).optional(),
-	display: z
-		.array(
-			z.object({
-				name: z.string().optional(),
-				locale: z.string().optional(),
-				logo: z
-					.object({
-						uri: z.string(),
-						alt_text: z.string().optional(),
-					})
-					.optional(),
-			}),
-		)
-		.optional(),
+	display: OpenidDisplayArray(
+		z.object({
+			name: z.string().optional(),
+			locale: z.string().optional(),
+			logo: z
+				.object({
+					uri: z.string(),
+					alt_text: z.string().optional(),
+				})
+				.optional(),
+		}),
+	).optional(),
 	batch_credential_issuance: z
 		.object({
 			batch_size: z.number(),
