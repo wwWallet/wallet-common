@@ -66,11 +66,11 @@ const commonSchema = z.object({
 						.optional(),
 				}),
 			).optional(),
-			claims: z.array(OpenIdClaimSchema).optional(),
+			claims: z.array(OpenIdClaimSchema).min(1).optional(),
 		})
 		.optional(),
 	scope: z.string(),
-	cryptographic_binding_methods_supported: z.array(z.string()).optional(),
+	cryptographic_binding_methods_supported: z.array(z.string()).min(1).optional(),
 	proof_types_supported: proofTypesSupportedSchema.optional(),
 });
 
@@ -78,19 +78,19 @@ const sdJwtSchema = commonSchema.extend({
 	format: z
 		.literal(VerifiableCredentialFormat.VC_SDJWT)
 		.or(z.literal(VerifiableCredentialFormat.DC_SDJWT)),
-	credential_signing_alg_values_supported: z.array(z.string()).optional(),
+	credential_signing_alg_values_supported: z.array(z.string()).min(1).optional(),
 	vct: z.string(),
 });
 
 const msoDocSchema = commonSchema.extend({
 	format: z.literal(VerifiableCredentialFormat.MSO_MDOC),
 	doctype: z.string(),
-	credential_signing_alg_values_supported: z.array(z.number()).optional(),
+	credential_signing_alg_values_supported: z.array(z.number()).min(1).optional(),
 });
 
 const jwtVcJsonSchema = commonSchema.extend({
 	format: z.literal(VerifiableCredentialFormat.JWT_VC_JSON),
-	credential_signing_alg_values_supported: z.array(z.string()).optional(),
+	credential_signing_alg_values_supported: z.array(z.string()).min(1).optional(),
 });
 
 export const CredentialConfigurationSupportedSchema = sdJwtSchema
