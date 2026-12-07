@@ -39,7 +39,7 @@ export const OpenidCredentialIssuerMetadataSchema = z.object({
 	).optional(),
 	batch_credential_issuance: z
 		.object({
-			batch_size: z.number(),
+			batch_size: z.number().int().min(2),
 		})
 		.optional(),
 	deferred_credential_endpoint: z.string().optional(),
