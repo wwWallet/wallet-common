@@ -3,6 +3,8 @@ import { VerifiableCredentialFormat } from '../types';
 import { SvgTemplateEntry } from './SdJwtVcTypeMetadataSchema';
 import { OpenidDisplayArray } from './OpenidDisplayArray';
 
+const OpenidSvgTemplateEntry = SvgTemplateEntry.omit({ 'uri#integrity': true });
+
 const attackPotentialResistanceValues = [
 	'iso_18045_high',
 	'iso_18045_moderate',
@@ -61,7 +63,7 @@ const commonSchema = z.object({
 						.optional(),
 					rendering: z
 						.object({
-							svg_templates: z.array(SvgTemplateEntry).optional(),
+							svg_templates: z.array(OpenidSvgTemplateEntry).optional(),
 						})
 						.optional(),
 				}),
