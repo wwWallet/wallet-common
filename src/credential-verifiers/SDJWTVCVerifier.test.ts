@@ -62,7 +62,6 @@ describe('The SDJWTVerifier', () => {
 			},
 		});
 
-		console.log((result as any).error);
 		assert(result.success === true);
 		// This existing fixture contains no presentation binding proof.
 		assert(result.value.holderBindingVerified === false);

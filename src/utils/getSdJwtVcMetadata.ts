@@ -11,7 +11,7 @@ function validateTypeMetadataShape(
 ): { ok: true; data: TypeMetadataSchema } | { ok: false; code: CredentialParsingError } {
 	const res = TypeMetadataSchema.safeParse(metadata);
 	if (!res.success) {
-		console.error('❌ Type Metadata shape validation failed:', res.error.issues);
+		console.error('Type Metadata shape validation failed:', res.error.issues);
 		return { ok: false, code: CredentialParsingError.SchemaShapeFail };
 	}
 	return { ok: true, data: res.data };
@@ -25,7 +25,6 @@ function handleMetadataCode(
 		warnings.push({ code });
 		return undefined; // continue flow
 	} else {
-		console.warn(`❌ Metadata Error [${code}]`);
 		return { error: code }; // now error
 	}
 }
@@ -280,7 +279,7 @@ export async function getSdJwtVcMetadata(
 
 		return { credentialMetadata: undefined, warnings };
 	} catch (err) {
-		console.log(err);
+		console.log('Error parsing credential:', err);
 		return { error: CredentialParsingError.UnknownError };
 	}
 }
