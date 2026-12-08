@@ -125,11 +125,16 @@ export const TypeMetadata = z
 	})
 	.strip(); // remove unknown fields but don't error
 
-export function sanitizeClaimSvgIds(claims: ClaimMetadataEntry[]): ClaimMetadataEntry[] {
+export function sanitizeClaimSvgIds<T extends { path: ClaimPath; svg_id?: string }>(
+	claims: T[],
+): T[] {
 	const byId = Map.groupBy(claims, (claim) => claim.svg_id);
 	return claims.map((claim) => {
-		const { svg_id, ...rest } = claim;
-		return svg_id && (claim.path.includes(null) || byId.get(svg_id)!.length > 1) ? rest : claim;
+		const { svg_id } = claim;
+		if (!svg_id || (!claim.path.includes(null) && byId.get(svg_id)?.length === 1)) return claim;
+		const cleaned = { ...claim };
+		delete cleaned.svg_id;
+		return cleaned;
 	});
 }
 
