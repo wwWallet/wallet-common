@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { VerifiableCredentialFormat } from '../types';
-import { SvgTemplateEntry } from './SdJwtVcTypeMetadataSchema';
+import { SvgId, SvgTemplateEntry } from './SdJwtVcTypeMetadataSchema';
 import { OpenidDisplayArray } from './OpenidDisplayArray';
+import { validateUniqueSvgIds } from './SvgIdValidation';
 
 const OpenidSvgTemplateEntry = SvgTemplateEntry.omit({ 'uri#integrity': true });
 
@@ -30,7 +31,7 @@ const proofTypesSupportedSchema = z.object({
 const OpenIdClaimSchema = z.object({
 	path: z.array(z.union([z.string(), z.null(), z.number().int().nonnegative()])).nonempty(),
 	mandatory: z.boolean().optional(),
-	svg_id: z.string().optional(),
+	svg_id: SvgId.optional(),
 	display: OpenidDisplayArray(
 		z.object({
 			name: z.string().optional(),
@@ -70,6 +71,7 @@ const commonSchema = z.object({
 			).optional(),
 			claims: z.array(OpenIdClaimSchema).min(1).optional(),
 		})
+		.superRefine(validateUniqueSvgIds)
 		.optional(),
 	scope: z.string(),
 	cryptographic_binding_methods_supported: z.array(z.string()).min(1).optional(),
