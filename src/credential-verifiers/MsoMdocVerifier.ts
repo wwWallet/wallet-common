@@ -401,8 +401,6 @@ export function MsoMdocVerifier(args: {
 				}
 			}
 
-			console.error(errors);
-
 			return {
 				success: false,
 				error: CredentialVerificationError.UnknownProblem,

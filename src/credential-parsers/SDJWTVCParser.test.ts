@@ -29,7 +29,6 @@ describe('The SDJWTVCParser', () => {
 		const parser = SDJWTVCParser({ httpClient: defaultHttpClient, context });
 
 		const parsedCredential = await parser.parse({ rawCredential });
-		console.log('!!!', parsedCredential);
 		assert(parsedCredential.success);
 		assert(
 			parsedCredential.value.validityInfo.validUntil?.toISOString() ===
