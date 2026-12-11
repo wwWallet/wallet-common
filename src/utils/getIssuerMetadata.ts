@@ -43,5 +43,10 @@ export async function getIssuerMetadata(
 		return { metadata: null };
 	}
 
+	if (parsed.data.credential_issuer !== issuer) {
+		warnings.push({ code: CredentialParsingError.CredentialIssuerMismatch });
+		return { metadata: null };
+	}
+
 	return { metadata: parsed.data };
 }
