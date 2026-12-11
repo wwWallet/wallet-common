@@ -24,7 +24,7 @@ export const OpenidCredentialIssuerMetadataSchema = z.object({
 			encryption_required: z.boolean(),
 		})
 		.optional(),
-	authorization_servers: z.array(z.string()).optional(),
+	authorization_servers: z.array(z.string()).min(1).optional(),
 	display: OpenidDisplayArray(
 		z.object({
 			name: z.string().optional(),
