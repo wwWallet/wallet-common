@@ -26,6 +26,16 @@ const issuePath = (value: unknown) => {
 };
 
 describe('OpenidCredentialIssuerMetadataSchema OpenID4VCI 1.0 rules', () => {
+	it('requires at least one authorization server when authorization_servers is present', () => {
+		assert(OpenidCredentialIssuerMetadataSchema.safeParse(metadata()).success);
+		const populated = metadata({ issuer: { authorization_servers: ['https://auth.example.com'] } });
+		assert(OpenidCredentialIssuerMetadataSchema.safeParse(populated).success);
+		assert.equal(
+			issuePath(metadata({ issuer: { authorization_servers: [] } })),
+			'authorization_servers',
+		);
+	});
+
 	it('accepts non-empty arrays and a batch_size of 2', () => {
 		const value = metadata({ issuer: { batch_credential_issuance: { batch_size: 2 } } });
 		assert(OpenidCredentialIssuerMetadataSchema.safeParse(value).success);
