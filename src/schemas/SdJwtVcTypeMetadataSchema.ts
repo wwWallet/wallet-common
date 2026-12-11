@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validateUniqueSvgIds } from './SvgIdValidation';
 
 /** Integrity string per W3C SRI, e.g., "sha256-<base64url>" */
 export const IntegrityString = z.string().min(1);
@@ -116,21 +117,7 @@ export const TypeMetadata = z
 		['vct#integrity']: IntegrityString.optional(),
 	})
 	.strip() // remove unknown fields but don't error
-	.superRefine((val, ctx) => {
-		const ids = new Set<string>();
-		val.claims?.forEach((c, i) => {
-			if (c.svg_id) {
-				if (ids.has(c.svg_id)) {
-					ctx.addIssue({
-						code: z.ZodIssueCode.custom,
-						message: `svg_id "${c.svg_id}" must be unique within the type metadata`,
-						path: ['claims', i, 'svg_id'],
-					});
-				}
-				ids.add(c.svg_id);
-			}
-		});
-	});
+	.superRefine(validateUniqueSvgIds);
 
 /** ---------- Exported Types ---------- */
 export type TypeMetadata = z.infer<typeof TypeMetadata>;
