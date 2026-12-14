@@ -1,6 +1,9 @@
 import assert from 'assert';
 import { describe, it } from 'vitest';
-import { CredentialMetadataSchema } from './CredentialConfigurationSupportedSchema';
+import {
+	CredentialConfigurationSupportedSchema,
+	CredentialMetadataSchema,
+} from './CredentialConfigurationSupportedSchema';
 import { SvgTemplateEntry } from './SdJwtVcTypeMetadataSchema';
 
 const template = {
@@ -9,8 +12,9 @@ const template = {
 };
 
 describe('CredentialMetadataSchema', () => {
-	it('rejects only repeated claim paths', () => {
+	it('rejects repeated claim paths', () => {
 		const paths = [['a.b'], ['a', 'b'], ['A', 'b'], ['items', null], ['other', 0]];
+		paths.push(['a', 'c'], ['other', 1], ['items', null, 'x'], ['items', null, 'y']);
 		const claims = paths.map((path) => ({ path }));
 		assert.deepStrictEqual(CredentialMetadataSchema.parse({ claims }).claims, claims);
 		for (const path of paths) {
@@ -19,6 +23,26 @@ describe('CredentialMetadataSchema', () => {
 			assert(!result.success);
 			assert.deepStrictEqual(result.error.issues[0].path, ['claims', claims.length, 'path']);
 		}
+	});
+
+	it.each([
+		[null, 0],
+		['key', 0],
+		[null, 'key'],
+	])('rejects conflicting selectors %j and %j', (a, b) => {
+		const claims = [a, b].map((part) => ({ path: ['person', 'items', part, 'name'] }));
+		for (const order of [claims, [...claims].reverse()]) {
+			const result = CredentialMetadataSchema.safeParse({ claims: order });
+			assert(!result.success);
+			assert.deepStrictEqual(result.error.issues[0].path, ['claims', 1, 'path']);
+		}
+	});
+
+	it('allows integer map keys alongside string keys in mdoc', () => {
+		const claims = ['city', 0].map((key) => ({ path: ['ns', 'address', key] }));
+		const config = { format: 'mso_mdoc', scope: 'test', doctype: 'test' };
+		const value = { ...config, credential_metadata: { claims } };
+		assert(CredentialConfigurationSupportedSchema.safeParse(value).success);
 	});
 
 	it('removes URI integrity from OpenID4VCI SVG templates', () => {

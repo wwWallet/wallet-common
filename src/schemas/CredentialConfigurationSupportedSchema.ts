@@ -39,7 +39,7 @@ const OpenIdClaimSchema = z.object({
 	).optional(),
 });
 
-const commonSchema = z.object({
+const commonShape = (mdoc = false) => ({
 	credential_metadata: z
 		.object({
 			display: OpenidDisplayArray(
@@ -73,12 +73,27 @@ const commonSchema = z.object({
 				.min(1)
 				.superRefine((claims, ctx) => {
 					const seen = new Set<string>();
+					const selectors = new Map<string, string>();
 					claims.forEach(({ path }, i) => {
 						const key = JSON.stringify(path);
 						if (seen.has(key)) {
 							ctx.addIssue({ code: 'custom', message: 'Duplicate claim path', path: [i, 'path'] });
 						}
 						seen.add(key);
+						for (const [j, part] of path.entries()) {
+							const prefix = JSON.stringify(path.slice(0, j));
+							// An openid map can have both integer and string keys (Appendix C.2).
+							const kind = part === null ? 'wildcard' : mdoc ? 'key' : typeof part;
+							if (selectors.has(prefix) && selectors.get(prefix) !== kind) {
+								ctx.addIssue({
+									code: 'custom',
+									message: 'Conflicting claim paths',
+									path: [i, 'path'],
+								});
+								break;
+							}
+							selectors.set(prefix, kind);
+						}
 					});
 				})
 				.transform(sanitizeClaimSvgIds)
@@ -90,6 +105,7 @@ const commonSchema = z.object({
 	proof_types_supported: proofTypesSupportedSchema.optional(),
 });
 
+const commonSchema = z.object(commonShape());
 export const CredentialMetadataSchema = commonSchema.shape.credential_metadata.unwrap();
 
 const sdJwtSchema = commonSchema.extend({
@@ -100,7 +116,8 @@ const sdJwtSchema = commonSchema.extend({
 	vct: z.string(),
 });
 
-const msoDocSchema = commonSchema.extend({
+const msoDocSchema = z.object({
+	...commonShape(true),
 	format: z.literal(VerifiableCredentialFormat.MSO_MDOC),
 	doctype: z.string(),
 	credential_signing_alg_values_supported: z.array(z.number()).min(1).optional(),
