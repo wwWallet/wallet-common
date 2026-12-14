@@ -4,6 +4,7 @@ import { MetadataError, MetadataWarning } from '../types';
 import { CredentialParsingError, isCredentialParsingWarnings } from '../error';
 import {
 	type ClaimMetadataEntry,
+	sanitizeClaimSvgIds,
 	TypeMetadata as TypeMetadataSchema,
 } from '../schemas/SdJwtVcTypeMetadataSchema';
 import { VctDocumentProvider } from '../core';
@@ -180,7 +181,7 @@ async function fetchAndMergeMetadata(
 	}
 	visited.add(metadataId);
 
-	let metadata: TypeMetadataSchema | undefined;
+	let original: Record<string, unknown> | undefined;
 
 	// HTTP (only if valid URL)
 	if (isValidHttpUrl(metadataId)) {
@@ -193,43 +194,43 @@ async function fetchAndMergeMetadata(
 			res.data !== null &&
 			'vct' in (res.data as any)
 		) {
-			const validated = validateTypeMetadataShape(res.data);
-
-			if (!validated.ok) {
-				const resultCode = handleMetadataCode(validated.code, warnings);
-				if (resultCode) return resultCode;
-			} else {
-				metadata = validated.data as TypeMetadataSchema;
-			}
+			original = res.data as Record<string, unknown>;
 		}
 	}
 
 	// Registry
-	if (!metadata && vctResolutionEngine) {
+	if (!original && vctResolutionEngine) {
 		const maybe = await vctResolutionEngine.getVctMetadataDocument(metadataId);
 		if (maybe?.ok) {
-			metadata = maybe.value as TypeMetadataSchema;
+			original = maybe.value;
 		} else if (maybe?.error === 'invalid_schema') {
 			const resultCode = handleMetadataCode(CredentialParsingError.SchemaShapeFail, warnings);
 			if (resultCode) return resultCode;
 		}
 	}
 
-	if (!metadata) return undefined;
-	if (metadata.vct !== metadataId) {
-		return { error: CredentialParsingError.TypeMetadataVctMismatch };
-	}
+	if (!original) return undefined;
 
 	if (integrity) {
-		const isValid = await verifySRIFromObject(subtle, metadata, integrity);
+		const isValid = await verifySRIFromObject(subtle, original, integrity);
 		if (!isValid) {
 			const resultCode = handleMetadataCode(CredentialParsingError.IntegrityFail, warnings);
 			if (resultCode) return resultCode;
 		}
 	}
 
+	const validated = validateTypeMetadataShape(original);
+
+	if (!validated.ok) {
+		return handleMetadataCode(validated.code, warnings);
+	}
+
+	if (validated.data.vct !== metadataId) {
+		return { error: CredentialParsingError.TypeMetadataVctMismatch };
+	}
+
 	// Keep every explicit child override for validation, even if consolidation strengthens it.
-	metadata = omitUndefined(metadata);
+	let metadata = omitUndefined(validated.data);
 	const originalClaims = metadata.claims;
 	if (originalClaims) {
 		const claims = consolidateClaims(originalClaims);
@@ -260,6 +261,7 @@ async function fetchAndMergeMetadata(
 			return { error: CredentialParsingError.InvalidTypeMetadataInheritance };
 		}
 		merged = deepMerge(parent, metadata);
+		if (merged.claims) merged.claims = sanitizeClaimSvgIds(merged.claims);
 	} else {
 		merged = metadata;
 	}
