@@ -68,7 +68,21 @@ const commonSchema = z.object({
 						.optional(),
 				}),
 			).optional(),
-			claims: z.array(OpenIdClaimSchema).min(1).transform(sanitizeClaimSvgIds).optional(),
+			claims: z
+				.array(OpenIdClaimSchema)
+				.min(1)
+				.superRefine((claims, ctx) => {
+					const seen = new Set<string>();
+					claims.forEach(({ path }, i) => {
+						const key = JSON.stringify(path);
+						if (seen.has(key)) {
+							ctx.addIssue({ code: 'custom', message: 'Duplicate claim path', path: [i, 'path'] });
+						}
+						seen.add(key);
+					});
+				})
+				.transform(sanitizeClaimSvgIds)
+				.optional(),
 		})
 		.optional(),
 	scope: z.string(),
