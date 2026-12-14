@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import { convertSdjwtvcToOpenid4vciClaims } from './convertSdjwtvcToOpenid4vciClaims';
 import type { ClaimMetadataEntry } from '../schemas/SdJwtVcTypeMetadataSchema';
 
@@ -6,10 +6,10 @@ import type { ClaimMetadataEntry } from '../schemas/SdJwtVcTypeMetadataSchema';
 const deepClone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 describe('convertSdjwtvcToOpenid4vciClaims', () => {
-	it('returns [] for undefined, null, or empty input', () => {
-		expect(convertSdjwtvcToOpenid4vciClaims(undefined)).toEqual([]);
-		expect(convertSdjwtvcToOpenid4vciClaims(null)).toEqual([]);
-		expect(convertSdjwtvcToOpenid4vciClaims([])).toEqual([]);
+	it('returns undefined for undefined, null, or empty input', () => {
+		expect(convertSdjwtvcToOpenid4vciClaims(undefined)).toBeUndefined();
+		expect(convertSdjwtvcToOpenid4vciClaims(null)).toBeUndefined();
+		expect(convertSdjwtvcToOpenid4vciClaims([])).toBeUndefined();
 	});
 
 	it('maps display[].label → display[].name and trims', () => {
@@ -40,6 +40,7 @@ describe('convertSdjwtvcToOpenid4vciClaims', () => {
 
 		const out = convertSdjwtvcToOpenid4vciClaims(input);
 
+		assert(out);
 		expect(out).toEqual([{ path: ['id'] }]);
 		expect('display' in out[0]).toBe(false);
 	});
@@ -64,6 +65,7 @@ describe('convertSdjwtvcToOpenid4vciClaims', () => {
 
 		const out = convertSdjwtvcToOpenid4vciClaims(input);
 
+		assert(out);
 		expect(out[0]).toEqual({
 			path: ['must'],
 			display: [{ locale: 'en', name: 'Must' }],

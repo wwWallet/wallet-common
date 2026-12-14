@@ -9,8 +9,8 @@ import { OpenIdClaim } from '../schemas';
  */
 export function convertSdjwtvcToOpenid4vciClaims(
 	claims?: ClaimMetadataEntry[] | null,
-): OpenIdClaim[] {
-	if (!claims?.length) return [];
+): OpenIdClaim[] | undefined {
+	if (!claims?.length) return undefined;
 
 	return claims.map<OpenIdClaim>((claim) => {
 		// Map display entries
