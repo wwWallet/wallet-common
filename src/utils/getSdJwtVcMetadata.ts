@@ -34,13 +34,51 @@ function handleMetadataCode(
 
 const claimPathKey = (claim: ClaimMetadataEntry) => JSON.stringify(claim.path);
 
+const indexClaims = (claims: ClaimMetadataEntry[]) =>
+	new Map(claims.map((claim) => [claimPathKey(claim), claim]));
+
+const omitUndefined = <T extends object>(value: T): T =>
+	Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
+
+const conflict = (a?: string, b?: string) => a !== undefined && b !== undefined && a !== b;
+
+// Within a document, combine restrictions regardless of entry order.
+function consolidateClaims(claims: ClaimMetadataEntry[]) {
+	const byPath = new Map<string, ClaimMetadataEntry>();
+	for (const entry of claims) {
+		const claim = omitUndefined(entry);
+		const key = claimPathKey(claim);
+		const previous = byPath.get(key);
+		if (!previous) {
+			byPath.set(key, claim);
+			continue;
+		}
+
+		const merged = { ...previous, ...claim };
+		if (previous.sd && previous.sd !== 'allowed') {
+			if (claim.sd !== 'allowed' && conflict(previous.sd, claim.sd)) return undefined;
+			merged.sd = previous.sd;
+		}
+		if (previous.mandatory) merged.mandatory = true;
+
+		if (previous.display && claim.display) {
+			const display = new Map(previous.display.map((entry) => [entry.locale, entry]));
+			for (const entry of claim.display) {
+				// Later descriptions take precedence within the same document.
+				display.set(entry.locale, { ...display.get(entry.locale), ...omitUndefined(entry) });
+			}
+			merged.display = [...display.values()];
+		}
+		byPath.set(key, merged);
+	}
+	return [...byPath.values()];
+}
+
 function hasInvalidClaimMetadataOverride(
 	parentClaims: TypeMetadataSchema['claims'],
 	childClaims: TypeMetadataSchema['claims'],
 ): boolean {
-	const parentClaimsByPath = new Map(
-		(parentClaims ?? []).map((claim) => [claimPathKey(claim), claim]),
-	);
+	const parentClaimsByPath = indexClaims(parentClaims ?? []);
 
 	return (childClaims ?? []).some((childClaim) => {
 		const parentClaim = parentClaimsByPath.get(claimPathKey(childClaim));
@@ -84,18 +122,10 @@ function deepMerge(parent: any, child: any): any {
 
 		// Merge claims[] by path
 		if (parent[0]?.path && child[0]?.path) {
-			const map = new Map<string, any>();
-
-			for (const item of parent) {
-				map.set(JSON.stringify(item.path), item);
-			}
-			for (const item of child) {
-				if (map.has(JSON.stringify(item.path))) {
-					const merged = deepMerge(map.get(JSON.stringify(item.path)), item);
-					map.set(JSON.stringify(item.path), merged);
-				} else {
-					map.set(JSON.stringify(item.path), item);
-				}
+			const map = indexClaims(parent);
+			for (const claim of child) {
+				const key = claimPathKey(claim);
+				map.set(key, { ...map.get(key), ...claim });
 			}
 			return Array.from(map.values());
 		}
@@ -198,6 +228,15 @@ async function fetchAndMergeMetadata(
 		}
 	}
 
+	// Keep every explicit child override for validation, even if consolidation strengthens it.
+	metadata = omitUndefined(metadata);
+	const originalClaims = metadata.claims;
+	if (originalClaims) {
+		const claims = consolidateClaims(originalClaims);
+		if (!claims) return { error: CredentialParsingError.SchemaShapeFail };
+		metadata = { ...metadata, claims };
+	}
+
 	let merged;
 
 	if (typeof metadata.extends === 'string') {
@@ -217,7 +256,7 @@ async function fetchAndMergeMetadata(
 			return metadata;
 		}
 		if ('error' in parent) return parent;
-		if (hasInvalidClaimMetadataOverride(parent.claims, metadata.claims)) {
+		if (hasInvalidClaimMetadataOverride(parent.claims, originalClaims)) {
 			return { error: CredentialParsingError.InvalidTypeMetadataInheritance };
 		}
 		merged = deepMerge(parent, metadata);
