@@ -1,5 +1,5 @@
 import { TypeMetadata } from '../schemas/SdJwtVcTypeMetadataSchema';
-import { err, ok, Result } from './Result';
+import { err, Result } from './Result';
 
 export const VctResolutionErrors = {
 	InvalidSchema: 'invalid_schema',
@@ -27,7 +27,8 @@ export const createVctDocumentResolutionEngine = (
 
 					const parsed = TypeMetadata.safeParse(r.value);
 					if (parsed.success) {
-						if (parsed.data.vct === vct) return ok(parsed.data);
+						// Preserve the original JSON for caching and integrity checks.
+						if (parsed.data.vct === vct) return r;
 
 						mismatchError ??= err(
 							VctResolutionErrors.NotFound,
