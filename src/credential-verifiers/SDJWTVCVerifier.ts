@@ -3,9 +3,10 @@ import type { HasherAndAlg } from '@sd-jwt/types';
 import { Context, CredentialVerifier, PublicKeyResolverEngineI, HttpClient } from '../interfaces';
 import { CredentialVerificationError } from '../error';
 import { CustomResult, DigestHashAlgorithm, HashAlgorithm } from '../types';
-import { exportJWK, importJWK, importX509, JWK, jwtVerify, KeyLike } from 'jose';
+import { exportJWK, importJWK, importSPKI, JWK, jwtVerify, KeyLike } from 'jose';
 import { fromBase64Url, toBase64Url } from '../utils/util';
-import { verifyCertificate } from '../utils/verifyCertificate';
+import { verifyX5CChain } from '../utils/verifyX5C';
+import { Buffer } from 'buffer';
 
 export function SDJWTVCVerifier(args: {
 	context: Context;
@@ -123,18 +124,8 @@ export function SDJWTVCVerifier(args: {
 			const x5c = (parsedSdJwt?.header?.x5c as string[]) ?? '';
 			const alg = (parsedSdJwt?.header?.alg as string) ?? '';
 			if (x5c && x5c instanceof Array && x5c.length > 0 && typeof alg === 'string') {
-				// extract public key from certificate
-				const lastCertificate: string = x5c[x5c.length - 1];
-				const lastCertificatePem = `-----BEGIN CERTIFICATE-----\n${lastCertificate}\n-----END CERTIFICATE-----`;
-				const certificateValidationResult = await verifyCertificate(
-					lastCertificatePem,
-					args.context.trustedCertificates,
-				);
-				const lastCertificateIsRootCa = args.context.trustedCertificates
-					.map((c) => c.trim())
-					.includes(lastCertificatePem);
-				const rootCertIsTrusted = certificateValidationResult === true || lastCertificateIsRootCa;
-				if (!rootCertIsTrusted) {
+				const leafSpki = await verifyX5CChain(x5c, args.context.trustedCertificates);
+				if (!leafSpki) {
 					logError(
 						CredentialVerificationError.NotTrustedIssuer,
 						'Error on getIssuerPublicKey(): Issuer is not trusted',
@@ -146,8 +137,9 @@ export function SDJWTVCVerifier(args: {
 				}
 
 				try {
-					const issuerPemCert = `-----BEGIN CERTIFICATE-----\n${x5c[0]}\n-----END CERTIFICATE-----`;
-					const issuerPublicKey = await importX509(issuerPemCert, alg);
+					// Built from the validated leaf certificate's key
+					const issuerSpkiPem = `-----BEGIN PUBLIC KEY-----\n${Buffer.from(leafSpki).toString('base64')}\n-----END PUBLIC KEY-----`;
+					const issuerPublicKey = await importSPKI(issuerSpkiPem, alg);
 					return {
 						success: true,
 						value: issuerPublicKey,
