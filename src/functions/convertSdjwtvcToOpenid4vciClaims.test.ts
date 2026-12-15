@@ -30,6 +30,29 @@ describe('convertSdjwtvcToOpenid4vciClaims', () => {
 		]);
 	});
 
+	it('keeps the first valid label per locale independently for each claim', () => {
+		const display = [
+			{ locale: 'en', label: ' ' },
+			{ locale: 'en', label: 'Name' },
+			{ locale: ' EN ', label: 'Duplicate' },
+			{ locale: 'en-US', label: 'US name' },
+		];
+		const claims = [
+			{ path: ['name'], display },
+			{ path: ['city'], display: [{ locale: 'en', label: 'City' }] },
+		];
+		expect(convertSdjwtvcToOpenid4vciClaims(claims)).toEqual([
+			{
+				path: ['name'],
+				display: [
+					{ locale: 'en', name: 'Name' },
+					{ locale: 'en-US', name: 'US name' },
+				],
+			},
+			{ path: ['city'], display: [{ locale: 'en', name: 'City' }] },
+		]);
+	});
+
 	it('omits display if all entries invalid', () => {
 		const input: ClaimMetadataEntry[] = [
 			{

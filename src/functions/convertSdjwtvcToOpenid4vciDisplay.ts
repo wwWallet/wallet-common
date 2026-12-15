@@ -29,12 +29,15 @@ export function convertSdjwtvcToOpenid4vciDisplay(
 	const byLocale = new Map<string, IssuerDisplayEntry>();
 
 	for (const d of display) {
+		const locale = d.locale.trim();
+		const key = locale.toLowerCase();
+		if (!locale || byLocale.has(key)) continue;
 		const simple = d.rendering?.simple;
 
 		const candidate: IssuerDisplayEntry = {
 			name: d.name,
 			description: d.description,
-			locale: d.locale,
+			locale,
 
 			background_color: simple?.background_color,
 			text_color: simple?.text_color,
@@ -58,12 +61,8 @@ export function convertSdjwtvcToOpenid4vciDisplay(
 			if (candidate[key] === undefined) delete candidate[key];
 		}
 
-		const existing = byLocale.get(d.locale);
-		if (!existing) {
-			byLocale.set(d.locale, candidate);
-			continue;
-		}
+		byLocale.set(key, candidate);
 	}
 
-	return Array.from(byLocale.values());
+	return byLocale.size ? Array.from(byLocale.values()) : undefined;
 }
