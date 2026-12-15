@@ -120,7 +120,37 @@ export function MsoMdocVerifier(args: {
 					.map((c) => new x509.X509Certificate(c.rawData))
 					.reverse();
 				for (let i = 0; i < chain.length; i++) {
-					await chain[i]?.verify({ publicKey: chain[i - 1]?.publicKey, date: now ?? new Date() });
+					const result = await chain[i]?.verify({
+						publicKey: chain[i - 1]?.publicKey,
+						date: now ?? new Date(),
+					});
+					if (!result) {
+						throw new Error('Chain verification failed');
+					}
+					if (i < chain.length - 1) {
+						const issuer = chain[i]!;
+						const constraints = issuer.getExtension(x509.BasicConstraintsExtension);
+						const keyUsage = issuer.getExtension(x509.KeyUsagesExtension);
+						const subordinateCas = chain
+							.slice(i + 1, -1)
+							.filter((cert) => cert.subject !== cert.issuer).length;
+						if (
+							!constraints?.ca ||
+							(keyUsage && !(keyUsage.usages & x509.KeyUsageFlags.keyCertSign)) ||
+							(constraints.pathLength !== undefined && subordinateCas > constraints.pathLength)
+						) {
+							throw new Error('Chain verification failed: issuer is not authorized');
+						}
+					}
+				}
+
+				const root = chain[0];
+				const anchors = trustedCertificates.map(
+					(t) => new x509.X509Certificate(t as Uint8Array<ArrayBuffer>),
+				);
+				const rootIsTrusted = anchors.some((t) => t.equal(root));
+				if (!rootIsTrusted) {
+					throw new Error('Untrusted root');
 				}
 			},
 
@@ -233,6 +263,16 @@ export function MsoMdocVerifier(args: {
 		try {
 			const [parsedDocument] = deviceResponse.documents ?? [];
 			if (!parsedDocument?.deviceSigned) {
+				return { holderPublicKeyJwk: null };
+			}
+
+			if (
+				!opts.expectedNonce &&
+				(opts.expectedNonce !== undefined ||
+					opts.expectedAudience !== undefined ||
+					opts.responseUri !== undefined)
+			) {
+				logError(CredentialVerificationError.MissingOpts, 'Missing nonce for mdoc verification');
 				return { holderPublicKeyJwk: null };
 			}
 
@@ -357,6 +397,12 @@ export function MsoMdocVerifier(args: {
 					error: CredentialVerificationError.InvalidDatatype,
 				};
 			}
+			if (trustedCertificates.length === 0) {
+				return {
+					success: false,
+					error: CredentialVerificationError.NotTrustedIssuer,
+				};
+			}
 
 			try {
 				const decodedCred = fromBase64Url(rawCredential);
@@ -382,6 +428,13 @@ export function MsoMdocVerifier(args: {
 					};
 				}
 			} catch {
+				if (
+					opts.expectedNonce !== undefined ||
+					opts.expectedAudience !== undefined ||
+					opts.responseUri !== undefined
+				) {
+					return { success: false, error: CredentialVerificationError.InvalidFormat };
+				}
 				const { holderPublicKeyJwk } = await issuerSignedCheck(rawCredential);
 				if (errors.length === 0 && holderPublicKeyJwk !== null) {
 					return {
