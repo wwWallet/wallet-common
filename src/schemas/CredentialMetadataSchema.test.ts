@@ -3,6 +3,7 @@ import { describe, it } from 'vitest';
 import {
 	CredentialConfigurationSupportedSchema,
 	CredentialMetadataSchema,
+	MsoMdocCredentialMetadataSchema,
 } from './CredentialConfigurationSupportedSchema';
 import { SvgTemplateEntry } from './SdJwtVcTypeMetadataSchema';
 
@@ -43,6 +44,9 @@ describe('CredentialMetadataSchema', () => {
 		const config = { format: 'mso_mdoc', scope: 'test', doctype: 'test' };
 		const value = { ...config, credential_metadata: { claims } };
 		assert(CredentialConfigurationSupportedSchema.safeParse(value).success);
+		assert.deepStrictEqual(MsoMdocCredentialMetadataSchema.parse({ ...config, claims }), {
+			claims,
+		});
 	});
 
 	it('removes URI integrity from OpenID4VCI SVG templates', () => {
