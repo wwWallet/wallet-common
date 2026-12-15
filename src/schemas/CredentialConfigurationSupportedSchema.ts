@@ -123,6 +123,8 @@ const msoDocSchema = z.object({
 	credential_signing_alg_values_supported: z.array(z.number()).min(1).optional(),
 });
 
+export const MsoMdocCredentialMetadataSchema = msoDocSchema.shape.credential_metadata.unwrap();
+
 const jwtVcJsonSchema = commonSchema.extend({
 	format: z.literal(VerifiableCredentialFormat.JWT_VC_JSON),
 	credential_signing_alg_values_supported: z.array(z.string()).min(1).optional(),
