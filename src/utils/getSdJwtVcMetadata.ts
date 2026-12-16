@@ -279,7 +279,7 @@ export async function getSdJwtVcMetadata(
 
 		return { credentialMetadata: undefined, warnings };
 	} catch (err) {
-		console.log('Error parsing credential:', err);
+		console.error('Could not resolve SD-JWT VC type metadata:', err);
 		return { error: CredentialParsingError.UnknownError };
 	}
 }
