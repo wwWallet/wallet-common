@@ -9,11 +9,11 @@ import { OpenIdClaim } from '../schemas';
  */
 export function convertSdjwtvcToOpenid4vciClaims(
 	claims?: ClaimMetadataEntry[] | null,
-): OpenIdClaim[] {
-	if (!claims?.length) return [];
+): OpenIdClaim[] | undefined {
+	if (!claims?.length) return undefined;
 
 	return claims.map<OpenIdClaim>((claim) => {
-		// Map display entries
+		const seen = new Set<string>();
 		const display = (claim.display ?? [])
 			.filter(
 				(d): d is ClaimDisplayEntry =>
@@ -25,7 +25,13 @@ export function convertSdjwtvcToOpenid4vciClaims(
 			.map((d) => ({
 				locale: d.locale.trim(),
 				name: d.label.trim(),
-			}));
+			}))
+			.filter(({ locale }) => {
+				const key = locale.toLowerCase();
+				if (seen.has(key)) return false;
+				seen.add(key);
+				return true;
+			});
 
 		// Only include mandatory if explicitly present (true OR false)
 		const hasMandatory = Object.prototype.hasOwnProperty.call(claim, 'mandatory');

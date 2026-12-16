@@ -8,6 +8,14 @@ describe('convertSdjwtvcToOpenid4vciDisplay (CredentialConfigurationSupported.di
 		expect(convertSdjwtvcToOpenid4vciDisplay([])).toBeUndefined();
 	});
 
+	it('deduplicates credential display locales regardless of case and whitespace', () => {
+		const display = [
+			{ locale: ' en-US ', name: 'Card' },
+			{ locale: 'EN-us', name: 'Duplicate' },
+		];
+		expect(convertSdjwtvcToOpenid4vciDisplay(display)).toEqual([{ locale: 'en-US', name: 'Card' }]);
+	});
+
 	it('maps name/description/locale', () => {
 		const input: TypeDisplayEntry[] = [
 			{ locale: 'en', name: 'EHIC', description: 'European Health Insurance Card' },
