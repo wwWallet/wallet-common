@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getSdJwtVcMetadata } from './getSdJwtVcMetadata';
+import { createVctDocumentResolutionEngine, ok } from '../core';
+import { TypeMetadata } from '../schemas';
 import { Context, HttpClient } from '../interfaces';
 
 import crypto from 'crypto';
@@ -83,6 +85,69 @@ describe('getSdJwtVcMetadata - vct url failure cases', () => {
 			},
 		};
 	}
+
+	it.each(['http', 'registry'])(
+		'checks the original %s document and keeps valid rules',
+		async (source) => {
+			const label = { locale: 'en', label: 'Name' };
+			const rules = { path: ['name'], mandatory: true, sd: 'always' as const };
+			const parent = {
+				vct: parentMetadata.vct,
+				extension: true,
+				claims: [{ ...rules, display: [label, { locale: 'el' }], svg_id: '123-invalid' }],
+			};
+			const original = structuredClone(parent);
+			const child = { ...childMetadata, 'extends#integrity': generateSRIFromObject(parent) };
+			const registry = source === 'registry';
+			const http = createHttpClient({
+				parentMetadataOverride: parent,
+				childMetadataOverride: child,
+				failParent: registry,
+			});
+			const engine = createVctDocumentResolutionEngine([
+				{ getVctMetadataDocument: async () => ok(parent as TypeMetadata) },
+			]);
+			if (registry)
+				expect(await engine.getVctMetadataDocument(parent.vct)).toStrictEqual(ok(original));
+			const resolve = () =>
+				getSdJwtVcMetadata(registry ? engine : undefined, crypto.subtle, http, childVct, undefined);
+			expect(await resolve()).toEqual({
+				credentialMetadata: { ...child, claims: [{ ...rules, display: [label] }, ...child.claims] },
+				warnings: [],
+			});
+			child.claims = [{ path: ['name'], sd: 'never', display: [] }];
+			expect(await resolve()).toEqual({ error: 'InvalidTypeMetadataInheritance' });
+			expect(parent).toStrictEqual(original);
+		},
+	);
+
+	it('ignores ambiguous SVG IDs across inheritance and wildcard paths', async () => {
+		const parent = { vct: parentMetadata.vct, claims: [{ path: ['a'], svg_id: 'same' }] };
+		const child = {
+			...childMetadata,
+			'extends#integrity': generateSRIFromObject(parent),
+			claims: [
+				{ path: ['b'], svg_id: 'same' },
+				{ path: ['items', null], svg_id: 'item' },
+			],
+		};
+		const http = createHttpClient({ parentMetadataOverride: parent, childMetadataOverride: child });
+		expect(await getSdJwtVcMetadata(undefined, crypto.subtle, http, childVct, undefined)).toEqual({
+			credentialMetadata: {
+				...child,
+				claims: [{ path: ['a'] }, { path: ['b'] }, { path: ['items', null] }],
+			},
+			warnings: [],
+		});
+	});
+
+	it.each([{ path: [] }, { sd: 'invalid' }, { mandatory: 1 }])(
+		'rejects invalid rules %j',
+		(invalid) => {
+			const claims = [{ path: ['name'], ...invalid, display: false }];
+			expect(TypeMetadata.safeParse({ vct: childVct, claims }).success).toBe(false);
+		},
+	);
 
 	it('warning when fetching main vct fails', async () => {
 		const httpClient = createHttpClient({ failChild: true });

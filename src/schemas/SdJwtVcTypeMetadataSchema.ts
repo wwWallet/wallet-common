@@ -93,10 +93,18 @@ export const ClaimDisplayEntry = z.object({
 /** ---------- §9 Claim metadata entry ---------- */
 export const ClaimMetadataEntry = z.object({
 	path: ClaimPath, // REQUIRED
-	display: z.array(ClaimDisplayEntry).optional(), // §9.2
+	// Omit an unusable display so it cannot overwrite inherited labels.
+	display: z
+		.array(ClaimDisplayEntry.nullable().catch(null))
+		.transform((entries) => {
+			const valid = entries.filter((entry) => entry !== null);
+			return valid.length ? valid : undefined;
+		})
+		.optional()
+		.catch(undefined),
 	mandatory: z.boolean().optional(), // §9.3 d12
 	sd: z.enum(['always', 'allowed', 'never']).optional(), // §9.3 (default "allowed")
-	svg_id: SvgId.optional(), // §8.1.2.2
+	svg_id: SvgId.optional().catch(undefined), // §8.1.2.2
 });
 
 /** ---------- §6.2 Type Metadata Document ---------- */
@@ -110,27 +118,20 @@ export const TypeMetadata = z
 		['extends#integrity']: IntegrityString.optional(),
 
 		display: z.array(TypeDisplayEntry).optional(), // §8
-		claims: z.array(ClaimMetadataEntry).optional(), // §9
+		claims: z.array(ClaimMetadataEntry).transform(sanitizeClaimSvgIds).optional(), // §9
 
 		// §7 integrity for the vct reference when used
 		['vct#integrity']: IntegrityString.optional(),
 	})
-	.strip() // remove unknown fields but don't error
-	.superRefine((val, ctx) => {
-		const ids = new Set<string>();
-		val.claims?.forEach((c, i) => {
-			if (c.svg_id) {
-				if (ids.has(c.svg_id)) {
-					ctx.addIssue({
-						code: z.ZodIssueCode.custom,
-						message: `svg_id "${c.svg_id}" must be unique within the type metadata`,
-						path: ['claims', i, 'svg_id'],
-					});
-				}
-				ids.add(c.svg_id);
-			}
-		});
+	.strip(); // remove unknown fields but don't error
+
+export function sanitizeClaimSvgIds(claims: ClaimMetadataEntry[]): ClaimMetadataEntry[] {
+	const byId = Map.groupBy(claims, (claim) => claim.svg_id);
+	return claims.map((claim) => {
+		const { svg_id, ...rest } = claim;
+		return svg_id && (claim.path.includes(null) || byId.get(svg_id)!.length > 1) ? rest : claim;
 	});
+}
 
 /** ---------- Exported Types ---------- */
 export type TypeMetadata = z.infer<typeof TypeMetadata>;
