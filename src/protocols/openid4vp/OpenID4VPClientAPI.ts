@@ -113,8 +113,6 @@ export class OpenID4VPClientAPI {
 	};
 
 	private async initializeCredentialEngine() {
-		console.log('Initializing credential engine...');
-
 		const ctx = {
 			clockTolerance: this.options.credentialEngineOptions.clockTolerance,
 			subtle: this.options.credentialEngineOptions.subtle,
@@ -136,7 +134,10 @@ export class OpenID4VPClientAPI {
 								)
 								.then((res) => res.data as CredentialIssuerMetadata)
 								.catch((e) => {
-									console.error(e);
+									console.error(
+										'Error fetching trusted credential issuer identifiers from Credential Issuer Metadata:',
+										e,
+									);
 									return null;
 								}),
 					),
@@ -151,7 +152,10 @@ export class OpenID4VPClientAPI {
 								.get(metadata.mdoc_iacas_uri)
 								.then((res) => res.data as IacasResponse)
 								.catch((e) => {
-									console.error(e);
+									console.error(
+										'Error fetching MDOC IACAS URI from Credential Issuer Metadata:',
+										e,
+									);
 									return null;
 								});
 						}
@@ -177,9 +181,7 @@ export class OpenID4VPClientAPI {
 
 		const credentialParsingEngine = ParsingEngine();
 		credentialParsingEngine.register(SDJWTVCParser({ context: ctx, httpClient: this.httpClient }));
-		console.log('Registered SDJWTVCParser...');
 		credentialParsingEngine.register(MsoMdocParser({ context: ctx, httpClient: this.httpClient }));
-		console.log('Registered MsoMdocParser...');
 
 		const pkResolverEngine = PublicKeyResolverEngine();
 		const openid4vcRendering = CustomCredentialSvg({ httpClient: this.httpClient });
@@ -207,8 +209,6 @@ export class OpenID4VPClientAPI {
 		callbackEndpoint?: string,
 		clientIdScheme: OpenID4VPClientIdScheme = 'x509_san_dns',
 	): Promise<{ url: URL; stateId: string; rpState: RPState }> {
-		console.log('Presentation Request: Session id used for authz req ', sessionId);
-
 		const nonce = crypto.randomUUID();
 		const state = sessionId;
 
@@ -348,7 +348,6 @@ export class OpenID4VPClientAPI {
 		const searchParams = new URLSearchParams(redirectParameters);
 		const authorizationRequestURL = new URL(redirectUri + '?' + searchParams.toString()); // must be openid4vp://cb
 
-		console.log('AUTHZ REQ = ', authorizationRequestURL);
 		return { url: authorizationRequestURL, stateId: state, rpState: newRpState };
 	}
 
@@ -424,12 +423,10 @@ export class OpenID4VPClientAPI {
 											.transaction_data_hashes_alg as string[] | undefined,
 									},
 								);
-								console.log('Message: ', message);
 								(messages[descriptor.id] ??= []).push(message);
 								if (!status) {
 									return { error: new Error('transaction_data validation error') };
 								}
-								console.log('VALIDATED TRANSACTION DATA');
 							} else if (descriptor._transaction_data_type !== undefined) {
 								return {
 									error: new Error(
@@ -438,7 +435,7 @@ export class OpenID4VPClientAPI {
 								};
 							}
 						} catch (e) {
-							console.error(e);
+							console.error('Error validating transaction_data:', e);
 							return { error: new Error('transaction_data validation error') };
 						}
 					} else if (descriptor._transaction_data_type !== undefined)
@@ -561,21 +558,18 @@ export class OpenID4VPClientAPI {
 		| { status: false; error: Error }
 	> {
 		if (!sessionId) {
-			console.error('getPresentationBySessionId: Invalid sessionId');
 			const error = new Error('getPresentationBySessionId: Invalid sessionId');
 			return { status: false, error };
 		}
 		const rpState = (await this.rpStateKV.get(`rpstate:${sessionId}`)) as RPState;
 
 		if (!rpState) {
-			console.error("Couldn't get rpState with the session_id " + sessionId);
-			const error = new Error("Couldn't get rpState with the session_id " + sessionId);
+			const error = new Error('Could not get rpState.');
 			return { status: false, error };
 		}
 
 		if (!rpState.vp_token) {
-			console.error('Presentation has not been sent. session_id ' + sessionId);
-			const error = new Error('Presentation has not been sent. session_id ' + sessionId);
+			const error = new Error('Presentation has not been sent.');
 			return { status: false, error };
 		}
 
@@ -595,7 +589,6 @@ export class OpenID4VPClientAPI {
 			error = result.error;
 		}
 		if (error) {
-			console.error(error);
 			return { status: false, error };
 		}
 		if (cleanupSession) {
@@ -687,18 +680,10 @@ export class OpenID4VPClientAPI {
 		if (result.err) {
 			const errorDescription =
 				result.err instanceof Error ? result.err.message : String(result.err);
-			console.error({ error: 'JWE Decryption failure', error_description: result.err });
-			console.log(
-				'Received JWE headers: ',
-				JSON.parse(decoder.decode(fromBase64Url(response.split('.')[0]))),
-			);
-			console.log('Received JWE: ', response);
-			//ctx.res.status(500).send(error);
 			return err(OpenID4VPClientErrors.JWEDecryptionFailure, errorDescription);
 		}
 
-		const { protectedHeader, plaintext } = result.data as CompactDecryptResult;
-		console.log('Protected header = ', protectedHeader);
+		const { plaintext } = result.data as CompactDecryptResult;
 		const payload = JSON.parse(new TextDecoder().decode(plaintext)) as {
 			state: string | undefined;
 			vp_token: string | undefined;
@@ -729,13 +714,10 @@ export class OpenID4VPClientAPI {
 		await this.saveResponseCodeMapping(rpState.response_code, rpState.session_id);
 		rpState.encrypted_response = response;
 		rpState.presentation_submission = payload.presentation_submission;
-		console.log('Encoding....');
 		rpState.vp_token = toBase64Url(encoder.encode(JSON.stringify(payload.vp_token)));
 		rpState.date_created = Date.now();
 		rpState.completed = true;
 
-		console.log('Stored rp state = ', rpState);
-		//await this.rpStateRepository.save(rpState);
 		await this.saveRPState(rpState.session_id, rpState);
 		return ok(rpState);
 	}

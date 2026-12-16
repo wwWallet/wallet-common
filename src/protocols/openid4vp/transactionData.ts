@@ -110,7 +110,7 @@ export function parseTransactionData(
 		}
 		return parsedTransactionData;
 	} catch (e) {
-		console.error(e);
+		console.error('Error parsing transaction data:', e);
 		return null;
 	}
 }
@@ -185,7 +185,6 @@ export const QESAuthorizationTransactionData = () => {
 			const expectedObjectB64U = await generateTransactionDataRequestObject(exprectedDescriptorId);
 			const expectedObjectDecoded = fromBase64Url(expectedObjectB64U);
 			for (const hashB64U of params.transaction_data_hashes) {
-				console.log(params.transaction_data_hashes_alg);
 				if (
 					!params.transaction_data_hashes_alg ||
 					params.transaction_data_hashes_alg.includes(HashAlgorithm.sha_256)
@@ -197,8 +196,6 @@ export const QESAuthorizationTransactionData = () => {
 							expectedObjectDecoded as Uint8Array<ArrayBuffer>,
 						),
 					);
-					console.log('calculatedHash = ', calculatedHashOfExpectedObject);
-					console.log('hashB64U = ', hashB64U);
 					if (calculatedHashOfExpectedObject === hashB64U) {
 						return {
 							status: true,
@@ -250,8 +247,6 @@ export const QCRequestTransactionData = () => {
 							expectedObjectDecoded as Uint8Array<ArrayBuffer>,
 						),
 					);
-					console.log('calculatedHash = ', calculatedHashOfExpectedObject);
-					console.log('hashB64U = ', hashB64U);
 					if (calculatedHashOfExpectedObject === hashB64U) {
 						return {
 							status: true,
