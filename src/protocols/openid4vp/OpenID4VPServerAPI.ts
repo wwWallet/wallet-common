@@ -844,7 +844,6 @@ export class OpenID4VPServerAPI<
 		if (!isOpenID4VPResponseMode(response_mode)) {
 			return { error: HandleAuthorizationRequestErrors.INVALID_RESPONSE_MODE };
 		}
-		console.log('VC entity list = ', vcEntityList);
 		const vcList = vcEntityList.filter((cred) => cred.instanceId === 0);
 
 		await this.deps.rpStateStore.store({
