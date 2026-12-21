@@ -12,6 +12,13 @@ describe('convertSdjwtvcToOpenid4vciClaims', () => {
 		expect(convertSdjwtvcToOpenid4vciClaims([])).toBeUndefined();
 	});
 
+	it('rejects duplicate and conflicting paths', () => {
+		const convert = convertSdjwtvcToOpenid4vciClaims;
+		expect(() => convert([{ path: ['a'] }, { path: ['a'] }])).toThrow('Duplicate claim path');
+		const claims = [{ path: ['a', null] }, { path: ['a', 0] }];
+		expect(() => convert(claims)).toThrow('Conflicting claim paths');
+	});
+
 	it('maps display[].label → display[].name and trims', () => {
 		const input: ClaimMetadataEntry[] = [
 			{
