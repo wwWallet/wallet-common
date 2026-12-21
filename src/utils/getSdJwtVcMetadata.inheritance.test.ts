@@ -239,6 +239,26 @@ describe('getSdJwtVcMetadata inheritance validation', () => {
 		expect(result).toEqual({ error: 'InvalidTypeMetadataInheritance' });
 	});
 
+	it.each([
+		{ parent: ['items', null], child: ['items', 0] },
+		{ parent: ['items', 0], child: ['items', null] },
+		{ parent: ['groups', null, 'items', 0], child: ['groups', 1, 'items', null] },
+	])('rejects conflicting sd on $parent and $child', async ({ parent, child }) => {
+		const result = await resolve({
+			[parentVct]: parentMetadata({ path: parent, sd: 'always' }),
+			[childVct]: childMetadata({ path: child, sd: 'never' }),
+		});
+		expect(result).toEqual({ error: 'InvalidTypeMetadataInheritance' });
+	});
+
+	it('allows different restrictions on distinct indices', async () => {
+		const result = await resolve({
+			[parentVct]: parentMetadata({ path: ['items', 0], sd: 'always' }),
+			[childVct]: childMetadata({ path: ['items', 1], sd: 'never' }),
+		});
+		expect(result).not.toHaveProperty('error');
+	});
+
 	it('rejects changing an inherited mandatory claim to optional', async () => {
 		const result = await resolve({
 			[parentVct]: parentMetadata({ path: ['name'], mandatory: true }),

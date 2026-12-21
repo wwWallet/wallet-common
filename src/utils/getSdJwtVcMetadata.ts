@@ -79,11 +79,16 @@ function hasInvalidClaimMetadataOverride(
 	parentClaims: TypeMetadataSchema['claims'],
 	childClaims: TypeMetadataSchema['claims'],
 ): boolean {
-	const parentClaimsByPath = indexClaims(parentClaims ?? []);
+	// Group array indices with wildcards, then exclude distinct concrete indices.
+	const key = ({ path }: ClaimMetadataEntry) =>
+		JSON.stringify(path.map((part) => (typeof part === 'number' ? null : part)));
+	const parentClaimsByPath = Map.groupBy(parentClaims ?? [], key);
 
-	return (childClaims ?? []).some((childClaim) => {
-		const parentClaim = parentClaimsByPath.get(claimPathKey(childClaim));
-		if (!parentClaim) return false;
+	function conflicts(parentClaim: ClaimMetadataEntry, childClaim: ClaimMetadataEntry) {
+		const overlaps = parentClaim.path.every(
+			(part, i) => part === null || childClaim.path[i] === null || part === childClaim.path[i],
+		);
+		if (!overlaps) return false;
 
 		const changesFixedSd =
 			(parentClaim.sd === 'always' || parentClaim.sd === 'never') &&
@@ -92,7 +97,11 @@ function hasInvalidClaimMetadataOverride(
 		const weakensMandatory = parentClaim.mandatory === true && childClaim.mandatory === false;
 
 		return changesFixedSd || weakensMandatory;
-	});
+	}
+
+	return (childClaims ?? []).some((child) =>
+		parentClaimsByPath.get(key(child))?.some((parent) => conflicts(parent, child)),
+	);
 }
 
 function deepMerge(parent: any, child: any): any {
