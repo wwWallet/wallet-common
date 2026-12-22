@@ -2,7 +2,11 @@ import { HttpClient } from '../interfaces';
 import { verifySRIFromObject } from './sri';
 import { MetadataError, MetadataWarning } from '../types';
 import { CredentialParsingError, isCredentialParsingWarnings } from '../error';
-import { TypeMetadata as TypeMetadataSchema } from '../schemas/SdJwtVcTypeMetadataSchema';
+import {
+	type ClaimMetadataEntry,
+	sanitizeClaimSvgIds,
+	TypeMetadata as TypeMetadataSchema,
+} from '../schemas/SdJwtVcTypeMetadataSchema';
 import { VctDocumentProvider } from '../core';
 import { prependToPath } from './urlPathUtils';
 
@@ -29,8 +33,84 @@ function handleMetadataCode(
 	}
 }
 
+const claimPathKey = (claim: ClaimMetadataEntry) => JSON.stringify(claim.path);
+
+const indexClaims = (claims: ClaimMetadataEntry[]) =>
+	new Map(claims.map((claim) => [claimPathKey(claim), claim]));
+
+const omitUndefined = <T extends object>(value: T): T =>
+	Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
+
+const conflict = (a?: string, b?: string) => a !== undefined && b !== undefined && a !== b;
+
+// Within a document, combine restrictions regardless of entry order.
+function consolidateClaims(claims: ClaimMetadataEntry[]) {
+	const byPath = new Map<string, ClaimMetadataEntry>();
+	for (const entry of claims) {
+		const claim = omitUndefined(entry);
+		const key = claimPathKey(claim);
+		const previous = byPath.get(key);
+		if (!previous) {
+			byPath.set(key, claim);
+			continue;
+		}
+
+		const merged = { ...previous, ...claim };
+		if (previous.sd && previous.sd !== 'allowed') {
+			if (claim.sd !== 'allowed' && conflict(previous.sd, claim.sd)) return undefined;
+			merged.sd = previous.sd;
+		}
+		if (previous.mandatory) merged.mandatory = true;
+
+		if (previous.display && claim.display) {
+			const display = new Map(previous.display.map((entry) => [entry.locale, entry]));
+			for (const entry of claim.display) {
+				// Later descriptions take precedence within the same document.
+				display.set(entry.locale, { ...display.get(entry.locale), ...omitUndefined(entry) });
+			}
+			merged.display = [...display.values()];
+		}
+		byPath.set(key, merged);
+	}
+	return [...byPath.values()];
+}
+
+function hasInvalidClaimMetadataOverride(
+	parentClaims: TypeMetadataSchema['claims'],
+	childClaims: TypeMetadataSchema['claims'],
+): boolean {
+	// Group array indices with wildcards, then exclude distinct concrete indices.
+	const key = ({ path }: ClaimMetadataEntry) =>
+		JSON.stringify(path.map((part) => (typeof part === 'number' ? null : part)));
+	const parentClaimsByPath = Map.groupBy(parentClaims ?? [], key);
+
+	function conflicts(parentClaim: ClaimMetadataEntry, childClaim: ClaimMetadataEntry) {
+		const overlaps = parentClaim.path.every(
+			(part, i) => part === null || childClaim.path[i] === null || part === childClaim.path[i],
+		);
+		if (!overlaps) return false;
+
+		const changesFixedSd =
+			(parentClaim.sd === 'always' || parentClaim.sd === 'never') &&
+			childClaim.sd !== undefined &&
+			childClaim.sd !== parentClaim.sd;
+		const weakensMandatory = parentClaim.mandatory === true && childClaim.mandatory === false;
+
+		return changesFixedSd || weakensMandatory;
+	}
+
+	return (childClaims ?? []).some((child) =>
+		parentClaimsByPath.get(key(child))?.some((parent) => conflicts(parent, child)),
+	);
+}
+
 function deepMerge(parent: any, child: any): any {
 	if (Array.isArray(parent) && Array.isArray(child)) {
+		// An empty child claims array does not override inherited claim rules.
+		if (parent[0]?.path && child.length === 0) {
+			return parent;
+		}
+
 		// Merge display[] by locale
 		if (parent[0]?.locale && child[0]?.locale) {
 			const map = new Map<string, any>();
@@ -52,18 +132,10 @@ function deepMerge(parent: any, child: any): any {
 
 		// Merge claims[] by path
 		if (parent[0]?.path && child[0]?.path) {
-			const map = new Map<string, any>();
-
-			for (const item of parent) {
-				map.set(JSON.stringify(item.path), item);
-			}
-			for (const item of child) {
-				if (map.has(JSON.stringify(item.path))) {
-					const merged = deepMerge(map.get(JSON.stringify(item.path)), item);
-					map.set(JSON.stringify(item.path), merged);
-				} else {
-					map.set(JSON.stringify(item.path), item);
-				}
+			const map = indexClaims(parent);
+			for (const claim of child) {
+				const key = claimPathKey(claim);
+				map.set(key, { ...map.get(key), ...claim });
 			}
 			return Array.from(map.values());
 		}
@@ -118,7 +190,7 @@ async function fetchAndMergeMetadata(
 	}
 	visited.add(metadataId);
 
-	let metadata: TypeMetadataSchema | undefined;
+	let original: Record<string, unknown> | undefined;
 
 	// HTTP (only if valid URL)
 	if (isValidHttpUrl(metadataId)) {
@@ -131,36 +203,48 @@ async function fetchAndMergeMetadata(
 			res.data !== null &&
 			'vct' in (res.data as any)
 		) {
-			const validated = validateTypeMetadataShape(res.data);
-
-			if (!validated.ok) {
-				const resultCode = handleMetadataCode(validated.code, warnings);
-				if (resultCode) return resultCode;
-			} else {
-				metadata = validated.data as TypeMetadataSchema;
-			}
+			original = res.data as Record<string, unknown>;
 		}
 	}
 
 	// Registry
-	if (!metadata && vctResolutionEngine) {
+	if (!original && vctResolutionEngine) {
 		const maybe = await vctResolutionEngine.getVctMetadataDocument(metadataId);
 		if (maybe?.ok) {
-			metadata = maybe.value as TypeMetadataSchema;
+			original = maybe.value;
 		} else if (maybe?.error === 'invalid_schema') {
 			const resultCode = handleMetadataCode(CredentialParsingError.SchemaShapeFail, warnings);
 			if (resultCode) return resultCode;
 		}
 	}
 
-	if (!metadata) return undefined;
+	if (!original) return undefined;
 
 	if (integrity) {
-		const isValid = await verifySRIFromObject(subtle, metadata, integrity);
+		const isValid = await verifySRIFromObject(subtle, original, integrity);
 		if (!isValid) {
 			const resultCode = handleMetadataCode(CredentialParsingError.IntegrityFail, warnings);
 			if (resultCode) return resultCode;
 		}
+	}
+
+	const validated = validateTypeMetadataShape(original);
+
+	if (!validated.ok) {
+		return handleMetadataCode(validated.code, warnings);
+	}
+
+	if (validated.data.vct !== metadataId) {
+		return { error: CredentialParsingError.TypeMetadataVctMismatch };
+	}
+
+	// Keep every explicit child override for validation, even if consolidation strengthens it.
+	let metadata = omitUndefined(validated.data);
+	const originalClaims = metadata.claims;
+	if (originalClaims) {
+		const claims = consolidateClaims(originalClaims);
+		if (!claims) return { error: CredentialParsingError.SchemaShapeFail };
+		metadata = { ...metadata, claims };
 	}
 
 	let merged;
@@ -182,7 +266,11 @@ async function fetchAndMergeMetadata(
 			return metadata;
 		}
 		if ('error' in parent) return parent;
+		if (hasInvalidClaimMetadataOverride(parent.claims, originalClaims)) {
+			return { error: CredentialParsingError.InvalidTypeMetadataInheritance };
+		}
 		merged = deepMerge(parent, metadata);
+		if (merged.claims) merged.claims = sanitizeClaimSvgIds(merged.claims);
 	} else {
 		merged = metadata;
 	}
