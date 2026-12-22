@@ -18,6 +18,7 @@ export enum CredentialParsingError {
 	JwtVcIssuerFail = 'JwtVcIssuerFail',
 	FailFetchIssuerMetadata = 'FailFetchIssuerMetadata',
 	FailSchemaIssuerMetadata = 'FailSchemaIssuerMetadata',
+	CredentialIssuerMismatch = 'CredentialIssuerMismatch',
 }
 
 export const CredentialParsingWarnings = new Set<CredentialParsingError>([
@@ -29,6 +30,7 @@ export const CredentialParsingWarnings = new Set<CredentialParsingError>([
 	CredentialParsingError.JwtVcIssuerFail,
 	CredentialParsingError.FailFetchIssuerMetadata,
 	CredentialParsingError.FailSchemaIssuerMetadata,
+	CredentialParsingError.CredentialIssuerMismatch,
 ]);
 
 export function isCredentialParsingWarnings(code: CredentialParsingError): boolean {
