@@ -13,6 +13,8 @@ export enum VerifiableCredentialFormat {
 
 export enum HashAlgorithm {
 	sha_256 = 'sha-256',
+	sha_384 = 'sha-384',
+	sha_512 = 'sha-512',
 }
 
 export enum DigestHashAlgorithm {
