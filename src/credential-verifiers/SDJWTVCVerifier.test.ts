@@ -61,18 +61,22 @@ describe('The SDJWTVerifier', () => {
 			const holder = await generateKeyPair('ES256');
 			const issuerJwk = await exportJWK(issuer.publicKey);
 			const holderJwk = await exportJWK(holder.publicKey);
+			const hash = async (algorithm: string, text: string) =>
+				base64url.encode(
+					new Uint8Array(await crypto.subtle.digest(algorithm, new TextEncoder().encode(text))),
+				);
+			const disclosure = base64url.encode(JSON.stringify(['salt', 'given_name', 'Erika']));
 			const issuerJwt = await new SignJWT({
 				iss: 'https://issuer.example',
 				vct: 'urn:example:credential',
 				cnf: { jwk: holderJwk },
+				_sd: [await hash(sdAlg ?? 'sha-256', disclosure)],
 				_sd_alg: sdAlg,
 			})
 				.setProtectedHeader({ alg: 'ES256', typ: 'dc+sd-jwt' })
 				.sign(issuer.privateKey);
-			const sdJwt = issuerJwt + '~';
-			const sd_hash = base64url.encode(
-				await crypto.subtle.digest(digest, new TextEncoder().encode(sdJwt)),
-			);
+			const sdJwt = `${issuerJwt}~${disclosure}~`;
+			const sd_hash = await hash(digest, sdJwt);
 			const kbJwt = await new SignJWT({ sd_hash, nonce: 'nonce', aud: 'verifier' })
 				.setProtectedHeader({ alg: 'ES256', typ: 'kb+jwt' })
 				.setIssuedAt()
