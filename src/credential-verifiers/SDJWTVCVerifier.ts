@@ -2,7 +2,7 @@ import { SDJwt } from '@sd-jwt/core';
 import type { HasherAndAlg } from '@sd-jwt/types';
 import { Context, CredentialVerifier, PublicKeyResolverEngineI, HttpClient } from '../interfaces';
 import { CredentialVerificationError } from '../error';
-import { CustomResult, DigestHashAlgorithm, HashAlgorithm } from '../types';
+import { CustomResult, HashAlgorithm } from '../types';
 import { exportJWK, importJWK, importSPKI, JWK, jwtVerify, KeyLike } from 'jose';
 import { fromBase64Url, toBase64Url } from '../utils/util';
 import { verifyX5CChain } from '../utils/verifyX5C';
@@ -95,7 +95,7 @@ export function SDJWTVCVerifier(args: {
 
 	const verifyIssuerSignature = async (
 		rawCredential: string,
-	): Promise<CustomResult<{}, CredentialVerificationError>> => {
+	): Promise<CustomResult<{ sdAlg: unknown }, CredentialVerificationError>> => {
 		const parsedSdJwt = await (async () => {
 			try {
 				return (await SDJwt.fromEncode(rawCredential, hasherAndAlgorithm.hasher)).jwt;
@@ -216,9 +216,13 @@ export function SDJWTVCVerifier(args: {
 		const publicKey = issuerPublicKeyResult.value;
 
 		try {
-			await jwtVerify(rawCredential.split('~')[0], publicKey, {
+			const { payload } = await jwtVerify(rawCredential.split('~')[0], publicKey, {
 				clockTolerance: args.context.clockTolerance,
 			});
+			return {
+				success: true,
+				value: { sdAlg: payload._sd_alg },
+			};
 		} catch (err: unknown) {
 			if (err instanceof Error && err.name == 'JWTExpired') {
 				logError(
@@ -240,20 +244,32 @@ export function SDJWTVCVerifier(args: {
 				error: CredentialVerificationError.InvalidSignature,
 			};
 		}
-
-		return {
-			success: true,
-			value: {},
-		};
 	};
 
 	const verifyKbJwt = async (
 		rawPresentation: string,
+		issuerSdAlg: unknown,
 		opts: {
 			expectedNonce?: string;
 			expectedAudience?: string;
 		},
 	): Promise<CustomResult<{}, CredentialVerificationError>> => {
+		const sdAlg = issuerSdAlg === undefined ? HashAlgorithm.sha_256 : issuerSdAlg;
+		if (
+			sdAlg !== HashAlgorithm.sha_256 &&
+			sdAlg !== HashAlgorithm.sha_384 &&
+			sdAlg !== HashAlgorithm.sha_512
+		) {
+			logError(
+				CredentialVerificationError.InvalidFormat,
+				'Error on verifyKbJwt(): Unsupported issuer _sd_alg',
+			);
+			return {
+				success: false,
+				error: CredentialVerificationError.InvalidFormat,
+			};
+		}
+
 		const kbJwt = rawPresentation.split('~')[rawPresentation.split('~').length - 1];
 		let temp = rawPresentation.split('~');
 		temp = temp.slice(0, temp.length - 1);
@@ -291,8 +307,7 @@ export function SDJWTVCVerifier(args: {
 		};
 
 		const data = encoder.encode(rawCredentialWithoutKbJwt);
-
-		const hashBuffer = await args.context.subtle.digest(DigestHashAlgorithm.SHA_256, data);
+		const hashBuffer = await args.context.subtle.digest(sdAlg, data);
 		const calculatedSdHash = toBase64Url(hashBuffer);
 		if (calculatedSdHash !== sd_hash) {
 			logError(
@@ -367,7 +382,11 @@ export function SDJWTVCVerifier(args: {
 			// KB-JWT validation
 			if (!rawCredential.endsWith('~')) {
 				// contains kbjwt
-				const verifyKbJwtResult = await verifyKbJwt(rawCredential, opts);
+				const verifyKbJwtResult = await verifyKbJwt(
+					rawCredential,
+					issuerSignatureVerificationResult.value.sdAlg,
+					opts,
+				);
 				if (!verifyKbJwtResult.success) {
 					return {
 						success: false,
