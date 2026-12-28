@@ -30,3 +30,14 @@ it('allows compatible overlaps and distinct indices', () => {
 	];
 	expect(TypeMetadata.parse({ vct: 'urn:test', claims }).claims).toEqual(claims);
 });
+
+it('rejects conflicting disclosure rules despite an intermediate allowed entry', () => {
+	const claims = [
+		{ path: ['items', null], sd: 'always' },
+		{ path: ['items', 0], sd: 'allowed' },
+		{ path: ['items', 0], sd: 'never' },
+	];
+
+	const result = TypeMetadata.safeParse({ vct: 'urn:test', claims });
+	expect(result.error?.issues[0].path).toEqual(['claims', 2, 'sd']);
+});
