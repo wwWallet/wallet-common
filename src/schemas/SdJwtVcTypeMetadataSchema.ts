@@ -107,6 +107,32 @@ export const ClaimMetadataEntry = z.object({
 	svg_id: SvgId.optional().catch(undefined), // §8.1.2.2
 });
 
+function validateDisclosureRules(claims: ClaimMetadataEntry[], ctx: z.RefinementCtx) {
+	const groups = new Map<string, { always: number[]; never: number[] }>();
+	claims.forEach((claim, index) => {
+		if (!claim.sd || claim.sd === 'allowed') return;
+
+		// Group array selectors together, then exclude distinct concrete indices.
+		const key = JSON.stringify(claim.path.map((part) => (typeof part === 'number' ? null : part)));
+		const group = groups.get(key) ?? { always: [], never: [] };
+		const opposite = claim.sd === 'always' ? group.never : group.always;
+		const conflict = opposite.find((i) =>
+			claims[i].path.every(
+				(part, j) => part === null || claim.path[j] === null || part === claim.path[j],
+			),
+		);
+		if (conflict !== undefined) {
+			ctx.addIssue({
+				code: 'custom',
+				path: [index, 'sd'],
+				message: `Conflicting disclosure rules for claims[${conflict}] and claims[${index}]: always and never`,
+			});
+		}
+		group[claim.sd].push(index);
+		groups.set(key, group);
+	});
+}
+
 /** ---------- §6.2 Type Metadata Document ---------- */
 export const TypeMetadata = z
 	.object({
@@ -118,7 +144,11 @@ export const TypeMetadata = z
 		['extends#integrity']: IntegrityString.optional(),
 
 		display: z.array(TypeDisplayEntry).optional(), // §8
-		claims: z.array(ClaimMetadataEntry).transform(sanitizeClaimSvgIds).optional(), // §9
+		claims: z
+			.array(ClaimMetadataEntry)
+			.superRefine(validateDisclosureRules)
+			.transform(sanitizeClaimSvgIds)
+			.optional(), // §9
 
 		// §7 integrity for the vct reference when used
 		['vct#integrity']: IntegrityString.optional(),
